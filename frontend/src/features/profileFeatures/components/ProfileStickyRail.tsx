@@ -1,4 +1,4 @@
-﻿import { Doodle, MonoCaption, Tape, UserAvatar } from "../../../components/tierd";
+﻿import { Doodle, MonoCaption, Tape } from "../../../components/tierd";
 import {
   SkeletonButton,
   SkeletonLine,
@@ -61,7 +61,6 @@ const ProfileStickyRail = ({
       />
       <GithubActivityPanel profileId={profileId} isOwnProfile={isOwnProfile} isLinked={isGithubLinked} compact />
       <TechStackCard topTech={topTech} onEditTech={onEditTech} isOwnProfile={isOwnProfile} githubLanguages={githubLanguages} />
-      <EndorsementCard />
     </div>
   );
 };
@@ -264,22 +263,5 @@ const TechStackCard = ({ topTech, onEditTech, isOwnProfile, githubLanguages }: T
     </div>
   );
 };
-
-const EndorsementCard = () => (
-  <div className="relative rounded-[16px] bg-cream text-ink p-5 shadow-[0_8px_24px_rgba(0,0,0,0.25)]" style={{ transform: "rotate(1.2deg)" }}>
-    <Tape color="tape" size="md" tilt={-4} className="top-[-10px] left-8" />
-    <div className="font-boldonse text-[30px] text-orange leading-none">&ldquo;</div>
-    <p className="font-grot font-medium text-[14px] mt-1.5 leading-[1.5]">
-      Tarik builds tools I actually use, ships fast, reviews patiently, and cares about DX.
-    </p>
-    <div className="flex items-center gap-2.5 mt-3.5">
-      <UserAvatar name="L" size={28} />
-      <div>
-        <div className="font-mono-jb text-[11px] font-bold text-ink">@lenam . T1</div>
-        <div className="font-mono-jb text-[8px] uppercase tracking-[0.1em] text-muted-cream">endorsed . 3d ago</div>
-      </div>
-    </div>
-  </div>
-);
 
 export default ProfileStickyRail;

@@ -8,6 +8,7 @@ import {
   SkeletonLine,
 } from "../../../components/ui/loading";
 import { cn } from "../../../lib/utils";
+import type { ProfileLink } from "../profileLinks";
 
 interface ProfileIdentityCardProps {
   displayName: string;
@@ -26,6 +27,8 @@ interface ProfileIdentityCardProps {
   onToggleFollow: () => void;
   isUnlocked: boolean;
   isVerifiedBadge: boolean;
+  githubLink: ProfileLink | null;
+  websiteLink: ProfileLink | null;
   loading?: boolean;
 }
 
@@ -49,6 +52,8 @@ const ProfileIdentityCard = ({
   onToggleFollow,
   isUnlocked,
   isVerifiedBadge,
+  githubLink,
+  websiteLink,
   loading = false,
 }: ProfileIdentityCardProps) => {
   if (loading) {
@@ -219,22 +224,32 @@ const ProfileIdentityCard = ({
           </button>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 font-mono-jb text-[12px] text-cream">
-          <a
-            href="#"
-            className="inline-flex items-center gap-1.5 underline decoration-dashed underline-offset-[4px] hover:text-orange transition-colors"
-          >
-            <Doodle.CodeBracket size={12} className="text-orange" />
-            github.com/{username}
-          </a>
-          <a
-            href="#"
-            className="inline-flex items-center gap-1.5 underline decoration-dashed underline-offset-[4px] hover:text-orange transition-colors"
-          >
-            <Doodle.Pin size={12} className="text-orange" />
-            {username}.dev
-          </a>
-        </div>
+        {(githubLink || websiteLink) && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 font-mono-jb text-[12px] text-cream">
+            {githubLink && (
+              <a
+                href={githubLink.href}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex items-center gap-1.5 underline decoration-dashed underline-offset-[4px] hover:text-orange transition-colors"
+              >
+                <Doodle.CodeBracket size={12} className="text-orange" />
+                {githubLink.label}
+              </a>
+            )}
+            {websiteLink && (
+              <a
+                href={websiteLink.href}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex items-center gap-1.5 underline decoration-dashed underline-offset-[4px] hover:text-orange transition-colors"
+              >
+                <Doodle.Pin size={12} className="text-orange" />
+                {websiteLink.label}
+              </a>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

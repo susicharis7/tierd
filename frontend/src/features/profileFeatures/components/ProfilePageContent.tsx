@@ -44,6 +44,7 @@ import { LinkedProvidersSection } from "./LinkedProvidersSection";
 import { useGithubLanguages } from "../useGithubLanguages";
 import ProfileBanner from "./ProfileBanner";
 import ProfileIdentityCard from "./ProfileIdentityCard";
+import { useProfileLinks } from "../useProfileLinks";
 import ProfileSecondary from "./ProfileSecondary";
 import ProfileStickyRail from "./ProfileStickyRail";
 import {
@@ -97,6 +98,7 @@ const ProfilePageContent = () => {
   const deleteProjectMutation = useDeleteProjectMutation(
     isOwnProfile ? authUserId : null,
   );
+  const profileLinks = useProfileLinks(resolvedUserId).data;
   const profileProgressQuery = useProfileProgressQuery(resolvedUserId);
   const profileProgress = profileProgressQuery.data ?? null;
   const followStateQuery = useFollowStateQuery(
@@ -353,12 +355,14 @@ const ProfilePageContent = () => {
             onToggleFollow={handleToggleFollow}
             isUnlocked={isProfileUnlocked}
             isVerifiedBadge={hasVerifiedBadge}
+            githubLink={profileLinks?.github ?? null}
+            websiteLink={profileLinks?.website ?? null}
             loading={profileLoading}
           />
         </motion.section>
 
-        {/* Main grid — LEFT: stats + badges + projects + posts.
-            RIGHT (sticky): tier + activity + tech + endorsement. */}
+        {/* Main grid — LEFT: stats + projects + posts.
+            RIGHT (sticky): tier + activity + tech. */}
         <div className="section-container pb-20 mt-9">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
             <main className="lg:col-span-7 min-w-0 space-y-6">
@@ -431,7 +435,7 @@ const ProfilePageContent = () => {
 
             <aside
               className="lg:col-span-5 min-w-0 lg:sticky lg:top-[120px] self-start"
-              aria-label="Tier, activity, stack, and endorsements"
+              aria-label="Tier, activity, and stack"
             >
               <ProfileStickyRail
                 tierCode={currentTierCode}

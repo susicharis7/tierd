@@ -8,7 +8,6 @@ import {
   SkeletonLine,
 } from "../../../components/ui/loading";
 import { cn } from "../../../lib/utils";
-import { mockMutuals } from "../profileData";
 
 interface ProfileIdentityCardProps {
   displayName: string;
@@ -235,9 +234,6 @@ const ProfileIdentityCard = ({
             <Doodle.Pin size={12} className="text-orange" />
             {username}.dev
           </a>
-          <span className="text-muted-ink">
-            + {mockMutuals.length} mutual builders you both follow
-          </span>
         </div>
       </div>
     </div>

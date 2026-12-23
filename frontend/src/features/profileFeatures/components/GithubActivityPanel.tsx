@@ -288,7 +288,7 @@ export function GithubActivityPanel({
           <HeatmapGrid weeks={data.weeks} size={size} />
           <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
             <p className="font-mono-jb text-[9px] uppercase tracking-[0.08em] text-muted-ink">
-              last 52 weeks · synced from github
+              last 52 weeks · synced from github · includes any private work
             </p>
             <Legend size={size} />
           </div>

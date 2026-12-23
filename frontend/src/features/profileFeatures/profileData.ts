@@ -4,42 +4,6 @@
  * `useProfileProgressQuery`.
  */
 
-export type BadgeAccent =
-  | "orange"
-  | "tape"
-  | "orange-2"
-  | "forest"
-  | "plum"
-  | "sage";
-
-export interface ProfileBadge {
-  label: string;
-  glyph: string;
-  earned: string;
-  accent: BadgeAccent;
-}
-
-export const profileBadges: ProfileBadge[] = [
-  { label: "Early Adopter", glyph: "◆", earned: "2025", accent: "orange" },
-  { label: "Challenge Winner", glyph: "★", earned: "4x", accent: "tape" },
-  { label: "14w Streak", glyph: "🔥", earned: "active", accent: "orange-2" },
-  { label: "OSS Hero", glyph: "◢", earned: "12 PRs", accent: "forest" },
-  { label: "Verified", glyph: "✓", earned: "gh", accent: "plum" },
-  { label: "Builder · BiH", glyph: "🇧🇦", earned: "region", accent: "sage" },
-];
-
-export const BADGE_BG: Record<BadgeAccent, string> = {
-  orange: "bg-orange text-cream",
-  "orange-2": "bg-orange-2 text-cream",
-  plum: "bg-plum text-cream",
-  forest: "bg-forest text-cream",
-  tape: "bg-tape text-ink",
-  sage: "bg-sage text-ink",
-};
-
-/** Stable per-position tilts for the badge grid. */
-export const BADGE_TILTS = [-2, 1.5, -1, 2, -1.5, 1];
-
 export type ProjectAccent = "orange" | "plum" | "forest" | "tape" | "sage";
 
 export interface MockProject {
@@ -121,13 +85,6 @@ export const ACHIEVEMENT_TAG_BG: Record<MockAchievement["tag"], string> = {
   STREAK: "bg-tape text-ink",
   TIER: "bg-forest text-cream",
 };
-
-export const mockMutuals = [
-  { name: "Sara K.", username: "sarakdev" },
-  { name: "Amir H.", username: "amirh_" },
-  { name: "Lena M.", username: "lenam" },
-  { name: "Dino B.", username: "dinob" },
-];
 
 export const TECH_OPTIONS = [
   "React",

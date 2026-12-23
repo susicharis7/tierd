@@ -9,9 +9,12 @@ import { Doodle, StickerBadge, Tape } from "../../../components/tierd";
 import { cn } from "../../../lib/utils";
 import { verifyFaqs } from "../getVerifiedData";
 import EvaluationReport from "./EvaluationReport";
+import EvaluationResultDetails from "./EvaluationResultDetails";
 import EvaluationSteps from "./EvaluationSteps";
 import GetVerifiedHero from "./GetVerifiedHero";
+import PrivateWorkPanel from "./PrivateWorkPanel";
 import { useAuth } from "../../authFeatures/AuthProvider";
+import { getTierDisplayName, mapTierToBadge } from "../../rankingFeatures/tierMapping";
 import { toast } from "../../../components/ui/sonner";
 import {
   type EvaluationRun,
@@ -27,6 +30,11 @@ const FAQ_BG: Record<"peach" | "cream" | "sage", string> = {
   cream: "bg-cream text-ink",
   sage: "bg-sage text-ink",
 };
+
+function formatTier(code: string | null) {
+  const tier = mapTierToBadge(code);
+  return tier === "UNRANKED" ? "Unranked" : `${tier} ${getTierDisplayName(tier)}`;
+}
 
 function isRunActive(run: EvaluationRun | null | undefined) {
   return run?.status === "queued" || run?.status === "running";
@@ -103,6 +111,7 @@ const GetVerifiedPageContent = () => {
   const latestRun = statusQuery.data?.latestRun ?? null;
   const readiness = statusQuery.data?.readiness ?? null;
   const evaluationCompleted = Boolean(statusQuery.data?.alreadyEvaluated);
+  const canReevaluate = Boolean(statusQuery.data?.canReevaluate);
   const activeRun = isRunActive(latestRun);
 
   useEffect(() => {
@@ -144,13 +153,14 @@ const GetVerifiedPageContent = () => {
     if (activeRun) return "evaluation running...";
     if (evaluationCompleted) return "evaluation completed";
     if (!readiness?.canEvaluate) return "review missing steps";
-    return "start evaluation";
+    return canReevaluate ? "start free re-evaluation" : "start evaluation";
   }, [
     session,
     startMutation.isPending,
     activeRun,
     evaluationCompleted,
     readiness?.canEvaluate,
+    canReevaluate,
   ]);
 
   const handleStartEvaluation = () => {
@@ -201,7 +211,12 @@ const GetVerifiedPageContent = () => {
         readinessSteps={readiness?.steps ?? []}
         readinessCanEvaluate={Boolean(readiness?.canEvaluate)}
         latestRun={latestRun}
+        canReevaluate={canReevaluate}
       />
+
+      {statusQuery.data && !evaluationCompleted && !activeRun && (
+        <PrivateWorkPanel userId={userId} />
+      )}
 
       <EvaluationSteps />
       <EvaluationReport />
@@ -230,12 +245,14 @@ const EvaluationControlPanel = ({
   readinessSteps,
   readinessCanEvaluate,
   latestRun,
+  canReevaluate,
 }: {
   loading: boolean;
   error: unknown;
   readinessSteps: EvaluationStep[];
   readinessCanEvaluate: boolean;
   latestRun: EvaluationRun | null;
+  canReevaluate: boolean;
 }) => {
   const requiredSteps = readinessSteps.filter((step) => step.required);
   const missingSteps = requiredSteps.filter((step) => !step.done);
@@ -278,8 +295,30 @@ const EvaluationControlPanel = ({
 
           {!loading && !error && runActive && latestRun && <RunProgress run={latestRun} />}
 
+          {!loading && !error && canReevaluate && !runActive && (
+            <div className="mb-4 rounded-[14px] border border-dashed border-orange p-3.5">
+              <p className="font-mono-jb text-[12px] text-cream leading-[1.6]">
+                Your last result is from our old scoring. You get one free re-evaluation with the new
+                AI review, and you keep whichever score is higher. Want private repos to count? Add
+                and approve them below first.
+              </p>
+              {missingSteps.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {missingSteps.map((step) => (
+                    <li key={step.key} className="font-mono-jb text-[11px] text-orange">
+                      Still needed:{" "}
+                      <Link to={step.actionHref} className="underline">
+                        {step.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {!loading && !error && latestRun?.status === "completed" && (
-            <RunCompleted run={latestRun} />
+            <RunCompleted run={latestRun} outdated={canReevaluate} />
           )}
 
           {!loading && !error && latestRun?.status === "failed" && !runActive && (
@@ -380,7 +419,7 @@ const RunProgress = ({ run }: { run: EvaluationRun }) => (
   </div>
 );
 
-const RunCompleted = ({ run }: { run: EvaluationRun }) => {
+const RunCompleted = ({ run, outdated }: { run: EvaluationRun; outdated: boolean }) => {
   const summary =
     typeof run.aiFeedback?.summary === "string"
       ? run.aiFeedback.summary
@@ -391,6 +430,10 @@ const RunCompleted = ({ run }: { run: EvaluationRun }) => {
   const strengths = getFeedbackLines(run.aiFeedback, "strengths");
   const concerns = getFeedbackLines(run.aiFeedback, "concerns");
   const recommendations = getFeedbackLines(run.aiFeedback, "recommendations");
+  const growthAreas = getFeedbackLines(run.aiFeedback, "growthAreas");
+  const keptPreviousScore = run.aiFeedback?.keptPreviousScore === true;
+  const placementScore = Number(run.aiFeedback?.placementScore ?? 0);
+  const privateRepoCount = Number(run.aiFeedback?.privateRepoCount ?? 0);
 
   return (
     <motion.div
@@ -405,7 +448,7 @@ const RunCompleted = ({ run }: { run: EvaluationRun }) => {
         <div className="relative z-[1]">
           <p className="font-boldonse text-[24px] text-orange">EVALUATION COMPLETE</p>
           <p className="font-grot font-extrabold text-[20px] text-cream mt-1">
-            Tier: {run.tierAfter ?? "Unranked"}
+            Tier: {formatTier(run.tierAfter)}
           </p>
           <p className="font-boldonse text-[38px] leading-none text-cream mt-2">
             {scoreAfter.toLocaleString()}
@@ -413,16 +456,30 @@ const RunCompleted = ({ run }: { run: EvaluationRun }) => {
           <p className="font-mono-jb text-[10px] uppercase tracking-[0.12em] text-muted-ink mt-1">
             calibrated score
           </p>
+          {keptPreviousScore && (
+            <p className="font-mono-jb text-[11px] text-cream/80 mt-2">
+              The new evaluation came to {placementScore.toLocaleString()}, so you kept your higher
+              score.
+            </p>
+          )}
           {calibrated && (
             <p className="font-mono-jb text-[11px] text-cream/80 mt-2">
-              Calibration applied: {run.finalDelta >= 0 ? "+" : ""}
+              Change from your previous score: {run.finalDelta >= 0 ? "+" : ""}
               {run.finalDelta}
             </p>
           )}
         </div>
       </div>
-      <p className="font-mono-jb text-[11px] text-cream/75">{summary}</p>
-      {breakdown.length > 0 && (
+      {run.report ? (
+        <EvaluationResultDetails
+          report={run.report}
+          aiSummary={summary}
+          privateRepoCount={privateRepoCount}
+        />
+      ) : (
+        !outdated && <p className="font-mono-jb text-[11px] text-cream/75">{summary}</p>
+      )}
+      {!run.report && breakdown.length > 0 && (
         <div className="rounded-[14px] border border-cream/15 bg-ink/55 p-3.5">
           <p className="font-mono-jb text-[10px] uppercase tracking-[0.12em] text-cream/80">
             score breakdown
@@ -452,7 +509,7 @@ const RunCompleted = ({ run }: { run: EvaluationRun }) => {
           </div>
         </div>
       )}
-      {(strengths.length > 0 || concerns.length > 0 || recommendations.length > 0) && (
+      {strengths.length + concerns.length + recommendations.length + growthAreas.length > 0 && (
         <div className="rounded-[14px] border border-cream/15 bg-ink/55 p-3.5 space-y-2.5">
           <p className="font-mono-jb text-[10px] uppercase tracking-[0.12em] text-cream/80">
             ai feedback
@@ -460,6 +517,7 @@ const RunCompleted = ({ run }: { run: EvaluationRun }) => {
           <FeedbackGroup title="strengths" items={strengths} />
           <FeedbackGroup title="concerns" items={concerns} />
           <FeedbackGroup title="recommendations" items={recommendations} />
+          <FeedbackGroup title="how to improve" items={growthAreas} />
         </div>
       )}
     </motion.div>
@@ -472,21 +530,13 @@ function getBreakdownItems(raw: Record<string, unknown>): Array<{
   explanation: string;
 }> {
   const components = Array.isArray(raw?.components) ? raw.components : [];
-  return components
+  return (components as Array<Record<string, unknown>>)
     .map((item) => {
-      const source =
-        typeof (item as Record<string, unknown>).source === "string"
-          ? (item as Record<string, unknown>).source
-          : "signal";
-      const score = Number((item as Record<string, unknown>).score ?? 0);
-      const explanation =
-        typeof (item as Record<string, unknown>).explanation === "string"
-          ? (item as Record<string, unknown>).explanation
-          : "";
+      const score = Number(item.score ?? 0);
       return {
-        source,
+        source: typeof item.source === "string" ? item.source : "signal",
         score: Number.isFinite(score) ? Math.round(score) : 0,
-        explanation,
+        explanation: typeof item.explanation === "string" ? item.explanation : "",
       };
     })
     .filter((item) => item.source.length > 0);
@@ -494,7 +544,7 @@ function getBreakdownItems(raw: Record<string, unknown>): Array<{
 
 function getFeedbackLines(
   feedback: Record<string, unknown>,
-  key: "strengths" | "concerns" | "recommendations",
+  key: "strengths" | "concerns" | "recommendations" | "growthAreas",
 ): string[] {
   const raw = feedback?.[key];
   if (!Array.isArray(raw)) return [];
@@ -553,7 +603,7 @@ const CelebrationOverlay = ({
       <div className="relative z-[1] text-center space-y-3">
         <p className="font-boldonse text-[36px] text-orange">SUPER !!</p>
         <p className="font-grot font-extrabold text-[28px] text-cream">
-          Your rank is {run.tierAfter ?? "Unranked"}
+          Your rank is {formatTier(run.tierAfter)}
         </p>
         <p className="font-mono-jb text-[13px] text-cream/80">
           Score now: {run.scoreAfter ?? run.scoreBefore ?? 0} ({run.finalDelta >= 0 ? "+" : ""}

@@ -21,6 +21,30 @@ export type EvaluationReadiness = {
   steps: EvaluationStep[];
 };
 
+/** Explains where each point came from. Built by the backend. */
+export type EvaluationReport = {
+  summary: string[];
+  activityPoints: number;
+  aiPoints: number;
+  placementScore: number;
+  components: Array<{
+    key: string;
+    label: string;
+    points: number;
+    max: number;
+    parts: Array<{ label: string; detail: string; points: number; max?: number }>;
+  }>;
+  grades: Array<{
+    key: string;
+    grade: number;
+    points: number;
+    counted: boolean;
+    reason: string;
+    evidence: Array<{ repo: string; detail: string }>;
+  }>;
+  lowConfidence: boolean;
+};
+
 export type EvaluationRun = {
   id: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
@@ -42,12 +66,16 @@ export type EvaluationRun = {
   completedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  /** Null while running, and for results from older scoring. */
+  report: EvaluationReport | null;
 };
 
 export type EvaluationStatusResponse = {
   readiness: EvaluationReadiness;
   latestRun: EvaluationRun | null;
   alreadyEvaluated: boolean;
+  /** Has only a result from the old scoring, so one more run is allowed. */
+  canReevaluate: boolean;
 };
 
 export type EvaluationStartResponse = {

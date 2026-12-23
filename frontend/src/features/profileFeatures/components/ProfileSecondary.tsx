@@ -15,7 +15,6 @@ import {
   formatChallengeTimeLeft,
   useMyActiveChallengeQuery,
 } from "../../challengesFeatures/useChallengesData";
-import { profileBadges, BADGE_BG, BADGE_TILTS } from "../profileData";
 import type { ProjectRow } from "../../../repositories/projectRepository";
 
 interface ProfileSecondaryProps {
@@ -69,7 +68,6 @@ const ProfileSecondary = ({
         onOpenFollowers={onOpenFollowers}
         onOpenFollowing={onOpenFollowing}
       />
-      <BadgesCard />
       <ActiveChallengeCard userId={userId} />
       <ProjectsSection
         projects={projects}
@@ -236,42 +234,6 @@ const StatSticker = ({ label, value, color, tilt, onClick }: StatStickerProps) =
     </div>
   );
 };
-
-const BadgesCard = () => (
-  <div className="rounded-[18px] bg-cream/[0.04] border border-cream/[0.08] p-5 sm:p-6">
-    <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-      <Doodle.Trophy size={14} className="text-orange" />
-      <MonoCaption tone="cream">// badges . {String(profileBadges.length).padStart(2, "0")} earned</MonoCaption>
-      <Doodle.ArrowSquiggle w={40} h={14} className="text-orange" />
-    </div>
-    <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-      {profileBadges.map((b, i) => {
-        const lightBg = b.accent === "tape" || b.accent === "sage";
-        return (
-          <div
-            key={b.label}
-            className={cn(
-              "rounded-[14px] px-3 py-3.5 text-center cursor-pointer shadow-[0_4px_0_rgba(0,0,0,0.18),0_8px_18px_rgba(0,0,0,0.15)]",
-              BADGE_BG[b.accent],
-            )}
-            style={{ transform: `rotate(${BADGE_TILTS[i % BADGE_TILTS.length]}deg)` }}
-          >
-            <div className="text-[24px] leading-none mb-1.5">{b.glyph}</div>
-            <div className="font-grot font-extrabold text-[11px] leading-[1.2]">{b.label}</div>
-            <div
-              className={cn(
-                "font-mono-jb text-[8px] uppercase tracking-[0.06em] mt-1",
-                lightBg ? "text-muted-cream" : "text-cream/70",
-              )}
-            >
-              {b.earned}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  </div>
-);
 
 interface ProjectsSectionProps {
   projects: ProjectRow[];

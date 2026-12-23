@@ -6,7 +6,7 @@ import Navbar from "../../../components/Navbar";
 import Footer from "../../../components/Footer";
 import { useAuth } from "../../authFeatures/AuthProvider";
 import { useGlobalLeaderboardQuery } from "../../rankingFeatures/useRankingData";
-import { mapTierToBadge } from "../../rankingFeatures/tierMapping";
+import { getTierDisplayName, mapTierToBadge } from "../../rankingFeatures/tierMapping";
 import type { LeaderboardEntry } from "../../../services/rankingService";
 import {
   SkeletonAvatar,
@@ -257,7 +257,7 @@ function PodiumSlotSkeleton({ place }: { place: 1 | 2 | 3 }) {
         tilt={place === 1 ? 1 : place === 2 ? -2 : 2}
         padding="lg"
         radius="xl"
-        className={cn("h-[200px] flex flex-col justify-between", isFirst && "h-[230px] shadow-glow-orange")}
+        className={cn("min-h-[200px] flex flex-col justify-between gap-3", isFirst && "min-h-[230px] shadow-glow-orange")}
       >
         <Tape
           color="tape"
@@ -293,7 +293,6 @@ function PodiumCard({ dev, place, isYou }: { dev: LeaderboardEntry; place: 1 | 2
   const medal = MEDAL[place];
   const isFirst = place === 1;
   const tier = mapTierToBadge(dev.tierCode ?? dev.tier);
-  const tierLabel = tier === "UNRANKED" ? "UNRANKED" : tier;
   const tilt = place === 1 ? 1 : place === 2 ? -2 : 2;
 
   return (
@@ -302,7 +301,7 @@ function PodiumCard({ dev, place, isYou }: { dev: LeaderboardEntry; place: 1 | 2
       tilt={tilt}
       padding="lg"
       radius="xl"
-      className={cn("h-[200px] flex flex-col justify-between", isFirst && "h-[230px] shadow-glow-orange")}
+      className={cn("min-h-[200px] flex flex-col justify-between gap-3", isFirst && "min-h-[230px] shadow-glow-orange")}
     >
       <Tape
         color="tape"
@@ -325,7 +324,7 @@ function PodiumCard({ dev, place, isYou }: { dev: LeaderboardEntry; place: 1 | 2
           {isYou && <span className="shrink-0 rounded-[4px] bg-orange text-cream font-mono-jb text-[8px] font-bold px-1.5 py-px">YOU</span>}
         </div>
         <div className={cn("font-mono-jb text-[10px] uppercase tracking-[0.08em] mt-1 truncate", isFirst ? "text-cream/80" : "text-muted-cream")}>
-          @{dev.username}. TIER {tierLabel}
+          @{dev.username} . {tier === "UNRANKED" ? "UNRANKED" : `${tier} ${getTierDisplayName(tier, dev.tier)}`}
           {isFirst && dev.streakWeeks > 0 && ` . STREAK ${dev.streakWeeks}w`}
         </div>
       </div>

@@ -14,7 +14,8 @@ export const GitHubAuthStrategy: AuthProviderStrategy = {
   supabaseProvider: "github",
   label: "Continue with GitHub",
   Icon: GitHubIcon,
-  scopes: "read:user user:email public_repo",
+  // Read-only. Never add "repo" or "public_repo": both allow changing code.
+  scopes: "read:user user:email",
 
   extractIdentity(session: Session): OAuthIdentity | null {
     const identity = session.user.identities?.find((i) => i.provider === "github");

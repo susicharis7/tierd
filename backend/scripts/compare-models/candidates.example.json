@@ -1,0 +1,55 @@
+[
+  {
+    "id": "groq-current",
+    "label": "Groq · Llama 3.1 8B (current production model)",
+    "adapter": "openai-compatible",
+    "baseUrl": "https://api.groq.com/openai/v1",
+    "apiKeyEnv": "GROQ_API_KEY",
+    "model": "llama-3.1-8b-instant",
+    "jsonMode": "json_object",
+    "params": { "temperature": 0.2 },
+    "pricePerMTokUsd": null
+  },
+  {
+    "id": "groq-gpt-oss-120b",
+    "label": "Groq · GPT-OSS 120B",
+    "adapter": "openai-compatible",
+    "baseUrl": "https://api.groq.com/openai/v1",
+    "apiKeyEnv": "GROQ_API_KEY",
+    "model": "openai/gpt-oss-120b",
+    "jsonMode": "json_schema",
+    "params": { "reasoning_effort": "medium" },
+    "pricePerMTokUsd": { "input": 0.15, "output": 0.6 }
+  },
+  {
+    "id": "groq-gpt-oss-20b",
+    "label": "Groq · GPT-OSS 20B",
+    "adapter": "openai-compatible",
+    "baseUrl": "https://api.groq.com/openai/v1",
+    "apiKeyEnv": "GROQ_API_KEY",
+    "model": "openai/gpt-oss-20b",
+    "jsonMode": "json_schema",
+    "params": { "reasoning_effort": "medium" },
+    "pricePerMTokUsd": { "input": 0.075, "output": 0.3 }
+  },
+  {
+    "id": "gemini-3.5-flash-lite",
+    "label": "Gemini 3.5 Flash-Lite",
+    "adapter": "openai-compatible",
+    "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "apiKeyEnv": "GEMINI_API_KEY",
+    "model": "gemini-3.5-flash-lite",
+    "jsonMode": "json_schema",
+    "pricePerMTokUsd": { "input": 0.3, "output": 2.5 }
+  },
+  {
+    "id": "gemini-2.5-flash-lite",
+    "label": "Gemini 2.5 Flash-Lite",
+    "adapter": "openai-compatible",
+    "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "apiKeyEnv": "GEMINI_API_KEY",
+    "model": "gemini-2.5-flash-lite",
+    "jsonMode": "json_schema",
+    "pricePerMTokUsd": { "input": 0.1, "output": 0.4 }
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "github": "REPLACE_WITH_GITHUB_USERNAME",
+    "expected": {
+      "overall": 3,
+      "grades": { "shipping": 3, "depth": 3, "craft": 2, "iteration": 3, "collaboration": 2 },
+      "notes": "Why you rate them this way, e.g. 'solid side projects, no tests, never contributes upstream'."
+    }
+  },
+  {
+    "github": "REPLACE_WITH_ANOTHER_USERNAME",
+    "expected": { "overall": 4, "notes": "Per-dimension grades are optional; overall alone is enough." }
+  }
+]

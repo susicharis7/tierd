@@ -1,9 +1,9 @@
-﻿import { Doodle, MonoCaption, Tape, UserAvatar } from "../../../components/tierd";
+﻿import { Doodle, MonoCaption, Tape } from "../../../components/tierd";
 import {
   SkeletonButton,
   SkeletonLine,
 } from "../../../components/ui/loading";
-import { mapTierToBadge } from "../../rankingFeatures/tierMapping";
+import { formatTopPercent, getTierGlyph, mapTierToBadge } from "../../rankingFeatures/tierMapping";
 import { TECH_OPTIONS, type TechOption } from "../profileData";
 import type { GithubLanguage } from "../useGithubLanguages";
 import { GithubActivityPanel } from "./GithubActivityPanel";
@@ -61,7 +61,6 @@ const ProfileStickyRail = ({
       />
       <GithubActivityPanel profileId={profileId} isOwnProfile={isOwnProfile} isLinked={isGithubLinked} compact />
       <TechStackCard topTech={topTech} onEditTech={onEditTech} isOwnProfile={isOwnProfile} githubLanguages={githubLanguages} />
-      <EndorsementCard />
     </div>
   );
 };
@@ -130,7 +129,7 @@ const TierCard = ({
 
   const code = mapTierToBadge(tierCode);
   const nextTotal = currentScore + pointsToNextTier;
-  const percentileLabel = `TOP ${Math.max(1, Math.round(globalPercentile))}%`;
+  const percentileLabel = formatTopPercent(globalPercentile);
   const weeklyLabel = weeklyScore === 0 ? "0" : `${weeklyScore > 0 ? "+" : ""}${weeklyScore}`;
   const showEvaluationHint = !hasCompletedEvaluation && code === "UNRANKED";
 
@@ -141,11 +140,13 @@ const TierCard = ({
       <MonoCaption tone="cream" className="!text-cream/70 !tracking-[0.15em]">
         // CURRENT TIER
       </MonoCaption>
-      <div className="flex items-baseline gap-4 mt-3">
-        <div className="font-boldonse text-[80px] sm:text-[96px] leading-[0.9] text-cream">{code}</div>
-        <div className="pb-3.5">
-          <div className="font-grot font-extrabold text-[22px] text-cream">{tierName}</div>
-          <p className="font-mono-jb text-[11px] uppercase tracking-[0.12em] text-cream/70">{percentileLabel}. GLOBAL</p>
+      <div className="flex items-baseline gap-4 mt-3 min-w-0">
+        <div className="shrink-0 font-boldonse text-[80px] sm:text-[96px] leading-[0.9] text-cream">{getTierGlyph(code)}</div>
+        <div className="pb-3.5 min-w-0">
+          <div className="font-grot font-extrabold text-[22px] text-cream truncate">{tierName}</div>
+          <p className="font-mono-jb text-[11px] uppercase tracking-[0.12em] text-cream/70 truncate">
+            {code === "UNRANKED" ? "evaluation pending" : `${percentileLabel}. GLOBAL`}
+          </p>
         </div>
       </div>
 
@@ -262,22 +263,5 @@ const TechStackCard = ({ topTech, onEditTech, isOwnProfile, githubLanguages }: T
     </div>
   );
 };
-
-const EndorsementCard = () => (
-  <div className="relative rounded-[16px] bg-cream text-ink p-5 shadow-[0_8px_24px_rgba(0,0,0,0.25)]" style={{ transform: "rotate(1.2deg)" }}>
-    <Tape color="tape" size="md" tilt={-4} className="top-[-10px] left-8" />
-    <div className="font-boldonse text-[30px] text-orange leading-none">&ldquo;</div>
-    <p className="font-grot font-medium text-[14px] mt-1.5 leading-[1.5]">
-      Tarik builds tools I actually use, ships fast, reviews patiently, and cares about DX.
-    </p>
-    <div className="flex items-center gap-2.5 mt-3.5">
-      <UserAvatar name="L" size={28} />
-      <div>
-        <div className="font-mono-jb text-[11px] font-bold text-ink">@lenam . T1</div>
-        <div className="font-mono-jb text-[8px] uppercase tracking-[0.1em] text-muted-cream">endorsed . 3d ago</div>
-      </div>
-    </div>
-  </div>
-);
 
 export default ProfileStickyRail;

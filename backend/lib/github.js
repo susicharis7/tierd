@@ -16,7 +16,7 @@ class GitHubTokenInvalidError extends Error {
  * The two viewer queries we use both go through this so the error-handling
  * stays consistent (and a future third query gets it for free).
  */
-async function runGraphQL(accessToken, query) {
+async function runGraphQL(accessToken, query, variables = undefined) {
   const response = await fetch(GITHUB_GRAPHQL_URL, {
     method: "POST",
     headers: {
@@ -24,7 +24,7 @@ async function runGraphQL(accessToken, query) {
       "Content-Type": "application/json",
       "User-Agent": "tierd-sync",
     },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify(variables ? { query, variables } : { query }),
   });
 
   if (response.status === 401) {
@@ -152,6 +152,7 @@ async function fetchViewerTopLanguages(accessToken, limit = 5) {
 }
 
 module.exports = {
+  runGraphQL,
   fetchViewerContributionDays,
   fetchViewerTopLanguages,
   GitHubTokenInvalidError,

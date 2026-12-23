@@ -9,6 +9,7 @@ import { cn } from "../../../lib/utils";
 import { useAuth } from "../../authFeatures/AuthProvider";
 import {
   getTierDisplayName,
+  getTierGlyph,
   getTierRangeLabel,
   mapTierToBadge,
 } from "../../rankingFeatures/tierMapping";
@@ -112,9 +113,9 @@ const TierPreview = ({ activeTier, tierName, score }: TierPreviewProps) => {
         You are currently here.
       </h3>
 
-      <div className="flex items-baseline gap-3 mt-6">
-        <span className="font-boldonse text-[72px] sm:text-[80px] text-orange leading-none">{activeTier}</span>
-        <div>
+      <div className="flex items-baseline gap-3 mt-6 min-w-0">
+        <span className="shrink-0 font-boldonse text-[72px] sm:text-[80px] text-orange leading-none">{getTierGlyph(activeTier)}</span>
+        <div className="min-w-0">
           <p className="font-grot font-extrabold text-[18px] text-cream">{tierName}</p>
           <p className="font-mono-jb text-[10px] uppercase tracking-[0.08em] text-muted-ink mt-0.5">
             {score !== null ? `score ${score.toLocaleString()}` : "score pending"}

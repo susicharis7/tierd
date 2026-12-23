@@ -33,7 +33,7 @@ Tierd is a developer ranking platform where users earn reputation through shippe
 - Backend/Supabase-driven evaluation runs
 - AI-supported evaluation (Groq) with deterministic scoring fallback
 - Multi-source scoring (GitHub + projects + activity/challenges)
-- Tier calculation and public ranking gating (`Unranked` until evaluation is completed)
+- Tier calculation and public ranking gating (`Unranked` until evaluation is completed). Ladder: [docs/TIERS.md](docs/TIERS.md)
 - Score breakdown + user feedback
 
 ## Stack

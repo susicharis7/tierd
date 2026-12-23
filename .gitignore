@@ -54,3 +54,8 @@ Thumbs.db
 RELEASE_ROADMAP.md
 supabase/.temp
 supabase/live-dump
+
+# Model comparison tool: local config and results (results hold third-party GitHub data)
+backend/scripts/compare-models/results/
+backend/scripts/compare-models/profiles.json
+backend/scripts/compare-models/candidates.json

@@ -1,8 +1,18 @@
 const { supabaseAdmin } = require("../lib/supabase");
+const { computePlacementBreakdown } = require("./placementScore");
+const { buildEvaluationReport } = require("./evaluationReport");
+const {
+  AnalysisUnavailableError,
+  analyzeDeveloper,
+  deletePrivateEvidence,
+} = require("./developerAnalysis/analyzeDeveloper");
 
-const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
-const GROQ_MODEL = (process.env.GROQ_MODEL || "llama-3.1-8b-instant").trim();
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+// The AI may nudge the deterministic placement by at most this many points.
+const AI_ADJUSTMENT_LIMIT = 60;
+
+// A run that stopped reporting (e.g. the server restarted) no longer blocks a
+// new one. Runs set an absolute score, so repeating one can't pay twice.
+const STALE_RUN_MS = 10 * 60 * 1000;
 
 class EvaluationError extends Error {
   constructor(code, status, message, extra = {}) {
@@ -54,6 +64,7 @@ function normalizeRun(row) {
     completedAt: row.completed_at ?? null,
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at ?? null,
+    report: buildEvaluationReport(row),
   };
 }
 
@@ -224,179 +235,55 @@ async function insertEvaluationScoreEvent(profileId, runId, points, metadata) {
   }
 }
 
-function computeDeterministicBreakdown(snapshot) {
-  const github = snapshot?.github ?? {};
-  const projects = snapshot?.projects ?? {};
-  const activity = snapshot?.activity ?? {};
-  const identity = snapshot?.identity ?? {};
+// Highest score a placement may assign: one point below the top tier's
+// threshold, so the top tier (T0) is only reachable through the score ledger.
+async function getPlacementCeiling() {
+  const { data, error } = await supabaseAdmin
+    .from("tiers")
+    .select("min_score")
+    .order("min_score", { ascending: false })
+    .limit(1);
 
-  const totalContributions = toNumber(github.totalContributions52w, 0);
-  const activeDays = toNumber(github.activeDays52w, 0);
-  const projectsTotal = toNumber(projects.total, 0);
-  const projectsVerified = toNumber(projects.verified, 0);
-  const projectsLive = toNumber(projects.withLiveUrl, 0);
-  const postsLast30 = toNumber(activity.postsLast30d, 0);
-  const weeklyScore = toNumber(activity.weeklyScore, 0);
-  const streakWeeks = toNumber(activity.streakWeeks, 0);
-  const challengeSubmissions = toNumber(activity.challengeSubmissions, 0);
-  const challengeWins = toNumber(activity.challengeWins, 0);
-  const followers = toNumber(activity.followers, 0);
+  if (error) {
+    throw new EvaluationError(
+      "profile_tier_failed",
+      500,
+      `Failed to read tier ladder: ${error.message}`,
+    );
+  }
 
-  const githubScore = clamp(roundInt(totalContributions * 0.06 + activeDays * 1.1), 0, 460);
-  const projectsScore = clamp(
-    roundInt(projectsTotal * 30 + projectsVerified * 70 + projectsLive * 25),
-    0,
-    340,
-  );
-  const activityScore = clamp(
-    roundInt(
-      postsLast30 * 6 +
-        weeklyScore * 0.25 +
-        streakWeeks * 4 +
-        challengeSubmissions * 10 +
-        challengeWins * 30 +
-        Math.min(followers / 15, 25),
-    ),
-    0,
-    340,
-  );
-  const verificationScore = clamp(
-    roundInt(
-      (identity.hasEmail2faEnabled ? 90 : 0) +
-        (identity.hasGithubLinked ? 40 : 0) +
-        (identity.hasLinkedinLinked ? 20 : 0) +
-        (identity.isProfileVerified ? 60 : 0),
-    ),
-    0,
-    210,
-  );
-
-  const totalScore = roundInt(
-    githubScore + projectsScore + activityScore + verificationScore,
-  );
-
-  return {
-    totalScore,
-    components: [
-      {
-        source: "github",
-        score: githubScore,
-        explanation: `${totalContributions} contributions across ${activeDays} active days (52w).`,
-      },
-      {
-        source: "projects",
-        score: projectsScore,
-        explanation: `${projectsTotal} projects, ${projectsVerified} verified, ${projectsLive} with live URLs.`,
-      },
-      {
-        source: "activity",
-        score: activityScore,
-        explanation: `${postsLast30} posts/30d, streak ${streakWeeks}w, ${challengeSubmissions} submissions, ${challengeWins} wins.`,
-      },
-      {
-        source: "verification",
-        score: verificationScore,
-        explanation: "Identity, account security, and profile verification signals.",
-      },
-    ],
-  };
+  const topMin = toNumber(Array.isArray(data) ? data[0]?.min_score : null, 0);
+  return topMin > 0 ? topMin - 1 : Number.POSITIVE_INFINITY;
 }
 
-function parseJsonObject(text) {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      const sliced = text.slice(start, end + 1);
-      try {
-        return JSON.parse(sliced);
-      } catch {
-        return null;
-      }
-    }
-    return null;
+/**
+ * Everyone gets one evaluation. Results from before the AI analysis existed
+ * don't count towards that, so those builders get one more.
+ */
+async function getEvaluationHistory(profileId) {
+  const { data, error } = await supabaseAdmin
+    .from("evaluation_runs")
+    .select("analysis_version:ai_feedback->>analysisVersion")
+    .eq("profile_id", profileId)
+    .eq("status", "completed");
+  if (error) {
+    throw new EvaluationError(
+      "run_read_failed",
+      500,
+      `Failed to read evaluation history: ${error.message}`,
+    );
   }
+  const rows = data ?? [];
+  const evaluated = rows.some((row) => row.analysis_version);
+  return { evaluated, canReevaluate: rows.length > 0 && !evaluated };
 }
 
-async function runAiAdjustment(snapshot, deterministic) {
-  if (!GROQ_API_KEY) {
-    return {
-      adjustment: 0,
-      summary: "AI adjustment skipped (missing GROQ_API_KEY).",
-      strengths: [],
-      concerns: [],
-      recommendations: [],
-    };
-  }
+function isActive(run) {
+  return run?.status === "queued" || run?.status === "running";
+}
 
-  const prompt = {
-    signals: snapshot,
-    deterministic,
-    instruction:
-      "Return strict JSON only. Fields: adjustment (integer in range -120..120), summary (string), strengths (string[] max 3), concerns (string[] max 3), recommendations (string[] max 3).",
-  };
-
-  const response = await fetch(GROQ_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${GROQ_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a strict evaluator for developer ranking fairness. Output JSON only.",
-        },
-        {
-          role: "user",
-          content: JSON.stringify(prompt),
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Groq API failed (${response.status}): ${errorText}`);
-  }
-
-  const payload = await response.json();
-  const content =
-    payload?.choices?.[0]?.message?.content ??
-    payload?.choices?.[0]?.text ??
-    "";
-  const parsed = parseJsonObject(content) ?? {};
-
-  const adjustment = clamp(roundInt(parsed.adjustment), -120, 120);
-  const summary =
-    typeof parsed.summary === "string" && parsed.summary.trim()
-      ? parsed.summary.trim()
-      : "AI evaluation completed.";
-  const strengths = Array.isArray(parsed.strengths)
-    ? parsed.strengths.slice(0, 3).map((v) => String(v))
-    : [];
-  const concerns = Array.isArray(parsed.concerns)
-    ? parsed.concerns.slice(0, 3).map((v) => String(v))
-    : [];
-  const recommendations = Array.isArray(parsed.recommendations)
-    ? parsed.recommendations.slice(0, 3).map((v) => String(v))
-    : [];
-
-  return {
-    adjustment,
-    summary,
-    strengths,
-    concerns,
-    recommendations,
-  };
+function isStale(run) {
+  return isActive(run) && Date.now() - Date.parse(run.updated_at ?? run.created_at) > STALE_RUN_MS;
 }
 
 async function processEvaluationRun(runId, profileId) {
@@ -431,54 +318,42 @@ async function processEvaluationRun(runId, profileId) {
       tier_before: before.tierCode ?? before.tierName,
     });
 
-    const deterministic = computeDeterministicBreakdown(snapshot);
+    const deterministic = computePlacementBreakdown(snapshot);
 
     await updateRun(runId, {
       progress_pct: 65,
       stage_key: "ai_review",
-      stage_label: "Running AI evaluation",
+      stage_label: "AI is reviewing your work (up to a minute)",
       deterministic_breakdown: deterministic,
     });
 
-    let ai = {
-      adjustment: 0,
-      summary: "AI adjustment not available.",
-      strengths: [],
-      concerns: [],
-      recommendations: [],
-    };
-    try {
-      ai = await runAiAdjustment(snapshot, deterministic);
-    } catch (err) {
-      ai = {
-        adjustment: 0,
-        summary: `AI fallback used: ${err?.message ?? "unknown error"}`,
-        strengths: [],
-        concerns: [],
-        recommendations: [],
-      };
-    }
+    const { feedback, adjustment, privateEvidenceId } = await analyzeDeveloper(profileId, {
+      adjustmentLimit: AI_ADJUSTMENT_LIMIT,
+    });
 
-    const targetScore = Math.max(
-      0,
-      roundInt(deterministic.totalScore + toNumber(ai.adjustment, 0)),
-    );
+    const ceiling = await getPlacementCeiling();
+    const placementScore = clamp(roundInt(deterministic.totalScore + adjustment), 0, ceiling);
+    // A re-evaluation never costs a builder points.
+    const { canReevaluate: isReevaluation } = await getEvaluationHistory(profileId);
+    const keptPreviousScore = isReevaluation && before.totalScore > placementScore;
+    const targetScore = keptPreviousScore ? before.totalScore : placementScore;
     const finalDelta = targetScore - before.totalScore;
 
     await updateRun(runId, {
       progress_pct: 90,
       stage_key: "apply_score",
       stage_label: "Applying final score",
-      ai_feedback: ai,
-      ai_adjustment: ai.adjustment,
+      ai_feedback: { ...feedback, placementScore, isReevaluation, keptPreviousScore },
+      ai_adjustment: adjustment,
       final_delta: finalDelta,
     });
 
     await insertEvaluationScoreEvent(profileId, runId, finalDelta, {
       target_score: targetScore,
+      placement_ceiling: Number.isFinite(ceiling) ? ceiling : null,
       score_before: before.totalScore,
       deterministic,
-      ai,
+      ai: { adjustment, analysisVersion: feedback.analysisVersion, model: feedback.model },
     });
 
     const after = await getCurrentScoreTier(profileId);
@@ -493,6 +368,7 @@ async function processEvaluationRun(runId, profileId) {
       completed_at: toIsoNow(),
       error_message: null,
     });
+    await deletePrivateEvidence(privateEvidenceId);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Evaluation failed.";
     try {
@@ -507,20 +383,31 @@ async function processEvaluationRun(runId, profileId) {
     } catch (updateErr) {
       console.error("[evaluation] failed to mark run as failed", updateErr);
     }
-    console.error("[evaluation] run failed", { runId, profileId, err });
+    console.error("[evaluation] run failed", {
+      runId,
+      profileId,
+      err: err instanceof AnalysisUnavailableError ? err.cause?.message : err,
+    });
   }
 }
 
 async function getEvaluationStatus(profileId) {
-  const [readiness, latest] = await Promise.all([
+  const [readiness, latest, history] = await Promise.all([
     getReadiness(profileId),
     getLatestRun(profileId),
+    getEvaluationHistory(profileId),
   ]);
+  const run = normalizeRun(latest);
+  if (isStale(latest)) {
+    run.status = "failed";
+    run.errorMessage = "The evaluation was interrupted. Please start it again.";
+  }
 
   return {
     readiness,
-    latestRun: normalizeRun(latest),
-    alreadyEvaluated: latest?.status === "completed",
+    latestRun: run,
+    alreadyEvaluated: history.evaluated,
+    canReevaluate: history.canReevaluate,
   };
 }
 
@@ -535,8 +422,11 @@ async function startEvaluation(profileId) {
     );
   }
 
-  const latest = await getLatestRun(profileId);
-  if (latest?.status === "completed") {
+  const [latest, history] = await Promise.all([
+    getLatestRun(profileId),
+    getEvaluationHistory(profileId),
+  ]);
+  if (history.evaluated) {
     throw new EvaluationError(
       "already_evaluated",
       409,
@@ -545,7 +435,15 @@ async function startEvaluation(profileId) {
     );
   }
 
-  if (latest?.status === "queued" || latest?.status === "running") {
+  if (isStale(latest)) {
+    await updateRun(latest.id, {
+      status: "failed",
+      stage_key: "failed",
+      stage_label: "Evaluation interrupted",
+      error_message: "The evaluation was interrupted.",
+      completed_at: toIsoNow(),
+    });
+  } else if (isActive(latest)) {
     return {
       created: false,
       readiness,
@@ -568,5 +466,6 @@ async function startEvaluation(profileId) {
 module.exports = {
   EvaluationError,
   getEvaluationStatus,
+  processEvaluationRun,
   startEvaluation,
 };

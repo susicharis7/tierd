@@ -258,7 +258,7 @@ const ProfilePageContent = () => {
   const followersCount = profileProgress?.followersCount ?? 0;
   const followingCount = profileProgress?.followingCount ?? 0;
   const weeklyScore = profileProgress?.weeklyScore ?? 0;
-  const globalPercentile = profileProgress?.globalPercentile ?? 100;
+  const globalPercentile = profileProgress?.globalPercentile ?? 0;
   const hasCompletedEvaluation = profileProgress?.hasCompletedEvaluation ?? false;
 
   // Read directly from the Supabase session instead of a second

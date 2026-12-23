@@ -3,7 +3,7 @@ import {
   SkeletonButton,
   SkeletonLine,
 } from "../../../components/ui/loading";
-import { mapTierToBadge } from "../../rankingFeatures/tierMapping";
+import { formatTopPercent, getTierGlyph, mapTierToBadge } from "../../rankingFeatures/tierMapping";
 import { TECH_OPTIONS, type TechOption } from "../profileData";
 import type { GithubLanguage } from "../useGithubLanguages";
 import { GithubActivityPanel } from "./GithubActivityPanel";
@@ -130,7 +130,7 @@ const TierCard = ({
 
   const code = mapTierToBadge(tierCode);
   const nextTotal = currentScore + pointsToNextTier;
-  const percentileLabel = `TOP ${Math.max(1, Math.round(globalPercentile))}%`;
+  const percentileLabel = formatTopPercent(globalPercentile);
   const weeklyLabel = weeklyScore === 0 ? "0" : `${weeklyScore > 0 ? "+" : ""}${weeklyScore}`;
   const showEvaluationHint = !hasCompletedEvaluation && code === "UNRANKED";
 
@@ -141,11 +141,13 @@ const TierCard = ({
       <MonoCaption tone="cream" className="!text-cream/70 !tracking-[0.15em]">
         // CURRENT TIER
       </MonoCaption>
-      <div className="flex items-baseline gap-4 mt-3">
-        <div className="font-boldonse text-[80px] sm:text-[96px] leading-[0.9] text-cream">{code}</div>
-        <div className="pb-3.5">
-          <div className="font-grot font-extrabold text-[22px] text-cream">{tierName}</div>
-          <p className="font-mono-jb text-[11px] uppercase tracking-[0.12em] text-cream/70">{percentileLabel}. GLOBAL</p>
+      <div className="flex items-baseline gap-4 mt-3 min-w-0">
+        <div className="shrink-0 font-boldonse text-[80px] sm:text-[96px] leading-[0.9] text-cream">{getTierGlyph(code)}</div>
+        <div className="pb-3.5 min-w-0">
+          <div className="font-grot font-extrabold text-[22px] text-cream truncate">{tierName}</div>
+          <p className="font-mono-jb text-[11px] uppercase tracking-[0.12em] text-cream/70 truncate">
+            {code === "UNRANKED" ? "evaluation pending" : `${percentileLabel}. GLOBAL`}
+          </p>
         </div>
       </div>
 

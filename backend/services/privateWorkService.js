@@ -1,5 +1,6 @@
 /*
  * Private repos in the AI analysis: connect → pick repos → preview → approve.
+ * Approving also uninstalls the app from the user's personal account.
  * See docs/GITHUB_APP.md.
  */
 
@@ -9,10 +10,13 @@ const { supabaseAdmin } = require("../lib/supabase");
 const {
   GitHubAppError,
   buildConnectUrls,
+  deleteInstallation,
   exchangeCode,
+  fetchInstallation,
   fetchUser,
   getConfig,
   listAccessiblePrivateRepos,
+  listInstallations,
   revokeUserToken,
   verifyState,
   withInstallationToken,
@@ -23,6 +27,7 @@ const OPTIONS = "github_app_repo_options";
 const EVIDENCE = "private_work_evidence";
 const MAX_REPOS = 5;
 const DRAFT_TTL_MS = 60 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const APPROVED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function inFuture(ms) {
@@ -47,6 +52,87 @@ async function deleteExpired() {
     const { error } = await supabaseAdmin.from(table).delete().lt("expires_at", now);
     if (error) console.warn(`[privateWork] cleanup of ${table} failed`, error.message);
   }
+}
+
+/**
+ * Uninstalls the app from the user's own account. Organization installations
+ * and other people's accounts are left alone: others may rely on them.
+ * Returns true only if no installation is left that we know of.
+ */
+async function removePersonalAccess(user, installationIds) {
+  const ownId = linkedGithubId(user);
+  const results = await Promise.all(
+    installationIds.map(async (id) => {
+      try {
+        const { account } = await fetchInstallation(id);
+        if (account?.type !== "User" || String(account.id) !== ownId) return false;
+        await deleteInstallation(id);
+        return true;
+      } catch (err) {
+        // removeAbandonedAccess tries again later.
+        console.warn("[privateWork] uninstall failed", err.message);
+        return false;
+      }
+    }),
+  );
+  return results.every(Boolean);
+}
+
+async function readInstallationIds(profileId) {
+  const rows = check(
+    await supabaseAdmin.from(OPTIONS).select("installation_id").eq("profile_id", profileId),
+    "installation read",
+  );
+  return [...new Set((rows ?? []).map((r) => r.installation_id))];
+}
+
+/**
+ * Uninstalls the app from personal accounts that never finished. Skips
+ * installs changed in the last hour and any a user is still choosing from.
+ */
+async function removeAbandonedAccess() {
+  if (!getConfig()) return;
+  await deleteExpired();
+  const cutoff = Date.now() - DRAFT_TTL_MS;
+  const old = (await listInstallations()).filter(
+    (i) =>
+      i.account?.type === "User" &&
+      Date.parse(i.created_at) < cutoff &&
+      !(Date.parse(i.updated_at) >= cutoff),
+  );
+  for (const { id } of old) {
+    // Checked one by one, right before removal, in case someone just reconnected.
+    const active = check(
+      await supabaseAdmin
+        .from(OPTIONS)
+        .select("repo_id")
+        .eq("installation_id", id)
+        .gt("expires_at", new Date().toISOString()),
+      "active installation read",
+    );
+    if (active.length > 0) continue;
+    await deleteInstallation(id).catch((err) =>
+      console.warn("[privateWork] abandoned uninstall failed", err.message),
+    );
+  }
+}
+
+/** Runs the cleanup now and every 10 minutes, one at a time. */
+function startAccessCleanup() {
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await removeAbandonedAccess();
+    } catch (err) {
+      console.warn("[privateWork] access cleanup failed", err.message);
+    } finally {
+      running = false;
+    }
+  };
+  void run();
+  setInterval(run, CLEANUP_INTERVAL_MS).unref();
 }
 
 async function getStatus(user) {
@@ -170,6 +256,13 @@ async function createPreview(user, repoIds) {
   }
 
   const evidence = await collectEvidence(rows);
+  const expiresAt = inFuture(DRAFT_TTL_MS);
+  // Keep the repo list as long as the preview: approving needs to know which
+  // installations to remove.
+  check(
+    await supabaseAdmin.from(OPTIONS).update({ expires_at: expiresAt }).eq("profile_id", user.id),
+    "repo options extend",
+  );
   const draft = check(
     await supabaseAdmin
       .from(EVIDENCE)
@@ -183,7 +276,7 @@ async function createPreview(user, repoIds) {
           evidence,
           repo_names: rows.map((r) => r.full_name),
           created_at: new Date().toISOString(),
-          expires_at: inFuture(DRAFT_TTL_MS),
+          expires_at: expiresAt,
         },
         { onConflict: "profile_id,status" },
       )
@@ -229,6 +322,8 @@ async function approvePreview(user, draftId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(draftId ?? ""))) {
     throw new GitHubAppError("invalid_draft", 400, "Nothing to approve.");
   }
+  // Read first: approving deletes the repo list.
+  const installationIds = await readInstallationIds(user.id);
   const ok = check(
     await supabaseAdmin.rpc("approve_private_work_evidence", {
       p_profile_id: user.id,
@@ -240,15 +335,19 @@ async function approvePreview(user, draftId) {
   if (!ok) {
     throw new GitHubAppError("draft_expired", 409, "This preview expired. Please create a new one.");
   }
+  // The AI only needs the approved summary from here on.
+  return { accessRemoved: await removePersonalAccess(user, installationIds) };
 }
 
 async function removeAll(user) {
+  const installationIds = await readInstallationIds(user.id);
   for (const table of [OPTIONS, EVIDENCE]) {
     check(
       await supabaseAdmin.from(table).delete().eq("profile_id", user.id),
       `${table} delete`,
     );
   }
+  return { accessRemoved: await removePersonalAccess(user, installationIds) };
 }
 
 module.exports = {
@@ -256,6 +355,8 @@ module.exports = {
   completeConnect,
   createPreview,
   getStatus,
+  removeAbandonedAccess,
   removeAll,
+  startAccessCleanup,
   startConnect,
 };

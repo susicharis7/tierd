@@ -31,8 +31,10 @@ const evaluationRoutes = require("./routes/evaluation");
 app.use("/api/evaluation", evaluationRoutes);
 
 const githubAppRoutes = require("./routes/githubApp");
+const { startAccessCleanup } = require("./services/privateWorkService");
 app.use("/api/github-app", githubAppRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  startAccessCleanup();
 });

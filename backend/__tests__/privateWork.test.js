@@ -41,12 +41,17 @@ function mockFrom(table) {
       return { data: single ? op.rows : null, error: null };
     }
     const found = rows.filter(matches);
+    if (op.type === "update") {
+      found.forEach((r) => Object.assign(r, op.patch));
+      return { data: null, error: null };
+    }
     return { data: single ? found[0] ?? null : found, error: null };
   };
   const q = {
     select: () => q,
     order: () => q,
     delete: () => ((op = { type: "delete" }), q),
+    update: (patch) => ((op = { type: "update", patch }), q),
     upsert: (rows, { onConflict }) => ((op = { type: "upsert", rows, onConflict }), q),
     eq: (k, v) => (filters.push((r) => r[k] === v), q),
     in: (k, v) => (filters.push((r) => v.includes(r[k])), q),
@@ -68,6 +73,7 @@ jest.mock("../lib/supabase", () => ({
 }));
 
 const { createAppJwt, createState, verifyState } = require("../lib/githubApp");
+const { removeAbandonedAccess } = require("../services/privateWorkService");
 const { createRedactor, summarizePrivateRepo } = require("../services/developerAnalysis/privateEvidence");
 
 const app = express();
@@ -114,6 +120,7 @@ beforeEach(() => {
   mockGetUser.mockReset().mockResolvedValue({ data: { user: USER }, error: null });
   mockRpc.mockReset().mockResolvedValue({ data: true, error: null });
   jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(console, "warn").mockImplementation(() => {});
   calls = [];
   github = {
     userId: 42,
@@ -122,6 +129,8 @@ beforeEach(() => {
       { id: 8, private: false, full_name: "dev/public", pushed_at: "2026-12-01" },
     ],
     graphql: { data: { repository: REPO } },
+    account: { type: "User", id: 42 },
+    installations: [],
   };
   jest.spyOn(global, "fetch").mockImplementation(async (url, init = {}) => {
     const path = url.replace(/^https:\/\/(api\.)?github\.com/, "").replace(/\?.*/, "");
@@ -140,6 +149,9 @@ beforeEach(() => {
       }
       return reply(200, github.graphql);
     }
+    if (path === "/app/installations") return reply(200, github.installations);
+    if (path === "/app/installations/99" && init.method !== "DELETE") return reply(200, { id: 99, account: github.account });
+    if (path === "/app/installations/99" && github.uninstallFails) return reply(500, null);
     if (init.method === "DELETE") return reply(204, null);
     return reply(404, { message: "Not Found" });
   });
@@ -277,7 +289,7 @@ describe("preview and approve", () => {
 
   test("approve is tied to the caller, and reports an expired draft", async () => {
     const draftId = crypto.randomUUID();
-    expect((await call("post", "/approve").send({ draftId })).body).toEqual({ ok: true });
+    expect((await call("post", "/approve").send({ draftId })).body).toEqual({ ok: true, accessRemoved: true });
     expect(mockRpc.mock.calls[0][1]).toMatchObject({ p_profile_id: "user-1", p_draft_id: draftId });
     mockRpc.mockResolvedValue({ data: false, error: null });
     expect((await call("post", "/approve").send({ draftId })).status).toBe(409);
@@ -290,6 +302,83 @@ describe("preview and approve", () => {
     await call("delete", "/");
     expect(mockDb.github_app_repo_options).toHaveLength(0);
     expect(mockDb.private_work_evidence).toEqual([{ profile_id: "user-2" }]);
+  });
+});
+
+describe("removing access", () => {
+  const uninstalled = () =>
+    calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/app/installations/")).map((c) => c.path);
+  const approve = () => call("post", "/approve").send({ draftId: crypto.randomUUID() });
+
+  test("approving uninstalls the app from the user's own account", async () => {
+    await connect();
+    expect((await approve()).body).toEqual({ ok: true, accessRemoved: true });
+    expect(uninstalled()).toEqual(["/app/installations/99"]);
+  });
+
+  test.each([
+    ["an organization", { type: "Organization", id: 5 }],
+    ["someone else's account", { type: "User", id: 43 }],
+  ])("approving leaves %s alone and says so", async (_name, account) => {
+    github.account = account;
+    await connect();
+    expect((await approve()).body).toEqual({ ok: true, accessRemoved: false });
+    expect(uninstalled()).toEqual([]);
+  });
+
+  test("a failed uninstall keeps the approval but reports remaining access", async () => {
+    github.uninstallFails = true;
+    await connect();
+    const res = await approve();
+    expect(res.status).toBe(200);
+    expect(res.body.accessRemoved).toBe(false);
+  });
+
+  test("an expired draft does not uninstall anything", async () => {
+    await connect();
+    mockRpc.mockResolvedValue({ data: false, error: null });
+    expect((await approve()).status).toBe(409);
+    expect(uninstalled()).toEqual([]);
+  });
+
+  test("deleting the data also uninstalls", async () => {
+    await connect();
+    expect((await call("delete", "/")).body).toEqual({ ok: true, accessRemoved: true });
+    expect(uninstalled()).toEqual(["/app/installations/99"]);
+  });
+
+  test("the preview keeps the repo list alive as long as the draft", async () => {
+    await connect();
+    mockDb.github_app_repo_options[0].expires_at = new Date(Date.now() + 1000).toISOString();
+    await call("post", "/preview").send({ repoIds: [7] });
+    expect(mockDb.github_app_repo_options[0].expires_at).toBe(mockDb.private_work_evidence[0].expires_at);
+  });
+
+  test("cleanup removes only old, unused, personal installs", async () => {
+    const at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const install = (id, type, created, updated = created) => ({
+      id, account: { type, id }, created_at: at(created), updated_at: at(updated),
+    });
+    github.installations = [
+      install(1, "User", -120),
+      install(2, "User", -10),
+      install(3, "User", -120, -10),
+      install(4, "Organization", -120),
+      install(5, "User", -120),
+      install(6, "User", -120),
+    ];
+    mockDb.github_app_repo_options = [
+      { profile_id: "a", installation_id: 5, expires_at: at(10) },
+      { profile_id: "b", installation_id: 6, expires_at: at(-10) },
+    ];
+    await removeAbandonedAccess();
+    expect(uninstalled()).toEqual(["/app/installations/1", "/app/installations/6"]);
+  });
+
+  test("cleanup does nothing when the app is not configured", async () => {
+    delete process.env.GITHUB_APP_ID;
+    await removeAbandonedAccess();
+    expect(calls).toHaveLength(0);
   });
 });
 

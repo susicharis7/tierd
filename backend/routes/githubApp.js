@@ -58,16 +58,16 @@ router.post("/preview", handle((user, body) => createPreview(user, body.repoIds)
 router.post(
   "/approve",
   handle(async (user, body) => {
-    await approvePreview(user, body.draftId);
-    return { ok: true };
+    const { accessRemoved } = await approvePreview(user, body.draftId);
+    return { ok: true, accessRemoved };
   }),
 );
 
 router.delete(
   "/",
   handle(async (user) => {
-    await removeAll(user);
-    return { ok: true };
+    const { accessRemoved } = await removeAll(user);
+    return { ok: true, accessRemoved };
   }),
 );
 

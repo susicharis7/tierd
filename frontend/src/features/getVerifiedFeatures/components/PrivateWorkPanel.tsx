@@ -77,10 +77,14 @@ const PrivateWorkPanel = ({ userId }: { userId: string | null }) => {
 
   const approve = useMutation({
     mutationFn: approvePrivateWork,
-    onSuccess: () => {
+    onSuccess: ({ accessRemoved }) => {
       setPreview(null);
       setSelected([]);
-      toast("Private work approved.");
+      toast(
+        accessRemoved
+          ? "Approved. Tierd no longer has access to your repos."
+          : "Approved. Tierd may still have access to some repos. Use “remove access on GitHub” to end it.",
+      );
     },
     onError: showError,
     onSettled: refresh,
@@ -88,10 +92,14 @@ const PrivateWorkPanel = ({ userId }: { userId: string | null }) => {
 
   const remove = useMutation({
     mutationFn: removePrivateWork,
-    onSuccess: () => {
+    onSuccess: ({ accessRemoved }) => {
       setPreview(null);
       setSelected([]);
-      toast("Private work deleted from Tierd.");
+      toast(
+        accessRemoved
+          ? "Private work deleted from Tierd."
+          : "Private work deleted. Tierd may still have access to some repos. Use “remove access on GitHub” to end it.",
+      );
     },
     onError: showError,
     onSettled: refresh,
@@ -183,7 +191,9 @@ const PrivateWorkPanel = ({ userId }: { userId: string | null }) => {
               <EvidenceView evidence={preview.evidence} />
               <p className={BODY_TEXT}>
                 By approving, you let Tierd send this summary to its AI provider, and you confirm you
-                may share it. For company repos, check your employer's policy first.
+                may share it. For company repos, check your employer's policy first. Tierd then
+                uninstalls itself from your personal GitHub account. For company accounts, remove
+                access on GitHub.
               </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} onClick={() => approve.mutate(preview.draftId)} className={PRIMARY_BUTTON}>
@@ -260,7 +270,7 @@ const PrivateWorkPanel = ({ userId }: { userId: string | null }) => {
               <p className={BODY_TEXT}>
                 Is your best work private? Pick the repos yourself on GitHub. Tierd gets read-only
                 access and shares a summary with the AI, never your source code, and only after you
-                approve it.
+                approve it. After that, Tierd removes its own access to your personal account.
               </p>
               {connectButtons}
             </>
@@ -268,16 +278,18 @@ const PrivateWorkPanel = ({ userId }: { userId: string | null }) => {
             <p className={BODY_TEXT}>Link your GitHub account first to add private repos.</p>
           )}
 
-          {(status.approved || status.repos.length > 0) && (
+          {status.githubLinked && (
             <div className="flex flex-wrap items-center gap-4 border-t border-cream/10 pt-4">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => remove.mutate()}
-                className="font-mono-jb text-[11px] text-orange underline"
-              >
-                delete my private work data
-              </button>
+              {(status.approved || status.repos.length > 0) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => remove.mutate()}
+                  className="font-mono-jb text-[11px] text-orange underline"
+                >
+                  delete my private work data
+                </button>
+              )}
               <a
                 href="https://github.com/settings/installations"
                 target="_blank"

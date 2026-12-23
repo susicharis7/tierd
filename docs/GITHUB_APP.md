@@ -51,6 +51,15 @@ Make one app per environment (local, production).
    repos, and revokes it.
 5. The user sees the exact summary and approves it. Only that saved summary may
    be sent to the AI.
+6. The app uninstalls itself from the user's **personal** account, which ends all
+   access. If they never approve, a cleanup in the backend does this about an
+   hour after they stop. It runs every 10 minutes while the server is up.
+
+Company (organization) installations are never removed automatically, because
+colleagues may use them. Those users get a "remove access on GitHub" link.
+
+Use a separate GitHub App for each environment: the cleanup only knows about
+users in its own database, and would uninstall the app for everyone else's.
 
 ## What is stored
 

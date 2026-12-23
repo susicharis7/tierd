@@ -67,7 +67,10 @@ export const completePrivateWorkConnect = (code: string, state: string) =>
 export const previewPrivateWork = (repoIds: number[]) =>
   apiRequest<PrivateWorkPreview>("/preview", "POST", { repoIds });
 
-export const approvePrivateWork = (draftId: string) =>
-  apiRequest<{ ok: true }>("/approve", "POST", { draftId });
+/** accessRemoved is false when the app is still installed, e.g. on a company account. */
+type AccessResult = { ok: true; accessRemoved: boolean };
 
-export const removePrivateWork = () => apiRequest<{ ok: true }>("/", "DELETE");
+export const approvePrivateWork = (draftId: string) =>
+  apiRequest<AccessResult>("/approve", "POST", { draftId });
+
+export const removePrivateWork = () => apiRequest<AccessResult>("/", "DELETE");

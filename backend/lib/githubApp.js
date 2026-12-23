@@ -216,15 +216,44 @@ async function withInstallationToken(installationId, repoIds, fn) {
   }
 }
 
+const appAuthorization = () => `Bearer ${createAppJwt()}`;
+
+/** Every account the app is installed on. */
+async function listInstallations() {
+  const installations = [];
+  for (let page = 1; ; page += 1) {
+    const batch = await request(`/app/installations?per_page=100&page=${page}`, {
+      authorization: appAuthorization(),
+    });
+    installations.push(...(batch ?? []));
+    if ((batch ?? []).length < 100) return installations;
+  }
+}
+
+async function fetchInstallation(installationId) {
+  return request(`/app/installations/${installationId}`, { authorization: appAuthorization() });
+}
+
+/** Uninstalls the app from the account, which ends all access to its repos. */
+async function deleteInstallation(installationId) {
+  await request(`/app/installations/${installationId}`, {
+    method: "DELETE",
+    authorization: appAuthorization(),
+  });
+}
+
 module.exports = {
   GitHubAppError,
   buildConnectUrls,
   createAppJwt,
   createState,
+  deleteInstallation,
   exchangeCode,
+  fetchInstallation,
   fetchUser,
   getConfig,
   listAccessiblePrivateRepos,
+  listInstallations,
   revokeUserToken,
   verifyState,
   withInstallationToken,
